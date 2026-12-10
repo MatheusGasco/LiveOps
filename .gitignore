@@ -1,0 +1,34 @@
+
+# Credenciais e variáveis de ambiente
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+*.pem
+*.key
+
+# Java / Maven
+**/target/
+**/build/
+*.class
+*.log
+
+# Node / Frontend
+**/node_modules/
+**/dist/
+**/.vite/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
