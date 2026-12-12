@@ -4,12 +4,12 @@ import './App.css'
 
 type IncidentAnalysis = {
   category: string
-  priority: 'ALTO' | 'MÉDIO' | 'BAIXO' | string
+  priority: 'CRITICO' | 'CRÍTICO' | 'ALTO' | 'MEDIO' | 'MÉDIO' | 'BAIXO'
   summary: string
   impact: string
   responsibleTeam: string
   initialAction: string
-  missingInformation: string
+  missingInformation: string[]
 }
 
 type SystemCheck = {
@@ -23,11 +23,76 @@ type SystemCheck = {
   checkedAt: string
 }
 
+type IncidentScenario = {
+  id: string
+  title: string
+  description: string
+  affectedService: string
+  usersAffected: string
+  label: string
+  details: string
+}
+
+const incidentScenarios: IncidentScenario[] = [
+  {
+    id: 'cdn',
+    title: 'Degradação na distribuição CDN',
+    description:
+      'Durante uma transmissão ao vivo, espectadores de diferentes regiões relatam buffering frequente, demora no carregamento do vídeo e oscilações na qualidade da imagem. O problema foi identificado em aproximadamente 300 usuários.',
+    affectedService: 'Distribuição CDN',
+    usersAffected: '300',
+    label: 'CDN',
+    details: 'Instabilidade na entrega do conteúdo aos espectadores.',
+  },
+  {
+    id: 'encoder',
+    title: 'Perda de sinal na origem',
+    description:
+      'O monitoramento identificou interrupções no fluxo de vídeo enviado pelo encoder. A transmissão apresenta congelamentos e períodos sem imagem. A equipe ainda não confirmou se a falha está no encoder ou no sinal de origem.',
+    affectedService: 'Encoder / Ingestão de vídeo',
+    usersAffected: '1200',
+    label: 'INGESTÃO',
+    details: 'Possível interrupção no fluxo de origem da transmissão.',
+  },
+  {
+    id: 'transcoding',
+    title: 'Falha no processamento de vídeo',
+    description:
+      'Durante a transmissão, foram observadas falhas na geração de versões alternativas de qualidade do vídeo. Alguns espectadores relatam baixa resolução e dificuldade na adaptação automática da qualidade.',
+    affectedService: 'Transcoding',
+    usersAffected: '800',
+    label: 'TRANSCODING',
+    details: 'Possível comprometimento das versões adaptativas do vídeo.',
+  },
+  {
+    id: 'player',
+    title: 'Indisponibilidade do player',
+    description:
+      'Parte dos espectadores não consegue iniciar a reprodução da transmissão. A página carrega normalmente, mas o player apresenta erro ao tentar reproduzir o conteúdo.',
+    affectedService: 'Player de vídeo',
+    usersAffected: '2500',
+    label: 'PLAYER',
+    details: 'Falha na inicialização ou reprodução do conteúdo.',
+  },
+  {
+    id: 'auth',
+    title: 'Falha na autenticação',
+    description:
+      'Durante o evento ao vivo, usuários relatam falhas ao realizar login e acessar a transmissão. Algumas tentativas retornam erro de autenticação, enquanto outras ficam carregando sem concluir o acesso.',
+    affectedService: 'Autenticação',
+    usersAffected: '600',
+    label: 'ACESSO',
+    details: 'Possível indisponibilidade do serviço de autenticação.',
+  },
+]
+
 function App() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [affectedService, setAffectedService] = useState('')
   const [usersAffected, setUsersAffected] = useState('')
+  const [selectedScenario, setSelectedScenario] = useState('')
+
   const [analysis, setAnalysis] = useState<IncidentAnalysis | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -36,6 +101,16 @@ function App() {
   const [monitoring, setMonitoring] = useState(false)
   const [monitoringError, setMonitoringError] = useState('')
   const [lastScan, setLastScan] = useState<Date | null>(null)
+
+  function applyScenario(scenario: IncidentScenario) {
+    setTitle(scenario.title)
+    setDescription(scenario.description)
+    setAffectedService(scenario.affectedService)
+    setUsersAffected(scenario.usersAffected)
+    setSelectedScenario(scenario.id)
+    setAnalysis(null)
+    setError('')
+  }
 
   async function handleAnalyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -51,14 +126,41 @@ function App() {
           title,
           description,
           affectedService,
-          usersAffected: usersAffected ? Number(usersAffected) : null,
+          usersAffected: usersAffected || null,
         }),
       })
 
-      if (!response.ok) {
-        const message = await response.text()
-        throw new Error(message || `Erro ao analisar incidente (${response.status}).`)
-      }
+     if (!response.ok) {
+  const errorData = await response.json().catch(() => null)
+
+  const errorMessages: Record<string, string> = {
+    AI_QUOTA_EXCEEDED:
+      'O limite diário de análises por IA foi atingido. Tente novamente após a renovação da cota.',
+
+    AI_RATE_LIMITED:
+      'O limite de requisições da inteligência artificial foi atingido. Aguarde um pouco e tente novamente.',
+
+    AI_SERVICE_UNAVAILABLE:
+      'O Gemini está temporariamente indisponível ou sobrecarregado. Tente novamente mais tarde.',
+
+    AI_API_ERROR:
+      'O serviço de inteligência artificial retornou um erro. Tente novamente mais tarde.',
+
+    TIMEOUT:
+      'A análise excedeu o tempo limite. Tente novamente.',
+
+    ANALYSIS_ERROR:
+      'Não foi possível concluir a análise do incidente.',
+  }
+
+  const errorCode = errorData?.error
+
+  throw new Error(
+    errorMessages[errorCode] ||
+      errorData?.message ||
+      `Erro ao analisar incidente (${response.status}).`,
+  )
+}
 
       const result: IncidentAnalysis = await response.json()
       setAnalysis(result)
@@ -106,6 +208,7 @@ function App() {
     setDescription('')
     setAffectedService('')
     setUsersAffected('')
+    setSelectedScenario('')
     setAnalysis(null)
     setError('')
   }
@@ -389,6 +492,47 @@ function App() {
                 <div className="panel-number">01</div>
               </div>
 
+              <div className="scenario-section">
+                <div className="scenario-heading">
+                  <div>
+                    <div className="section-kicker">
+                      AMBIENTE DE DEMONSTRAÇÃO
+                    </div>
+                    <h3>Cenários simulados</h3>
+                    <p>
+                      Selecione uma ocorrência fictícia para preencher
+                      automaticamente o formulário.
+                    </p>
+                  </div>
+                  <span className="simulation-tag">SIMULAÇÃO</span>
+                </div>
+
+                <div className="scenario-grid">
+                  {incidentScenarios.map((scenario) => (
+                    <button
+                      key={scenario.id}
+                      type="button"
+                      className={`scenario-card ${
+                        selectedScenario === scenario.id ? 'selected' : ''
+                      }`}
+                      onClick={() => applyScenario(scenario)}
+                      aria-pressed={selectedScenario === scenario.id}
+                    >
+                      <span className="scenario-label">{scenario.label}</span>
+                      <strong>{scenario.title}</strong>
+                      <span className="scenario-details">
+                        {scenario.details}
+                      </span>
+                      <span className="scenario-action">
+                        {selectedScenario === scenario.id
+                          ? 'Cenário selecionado ✓'
+                          : 'Carregar cenário →'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <form onSubmit={handleAnalyze}>
                 <div className="form-field">
                   <label htmlFor="title">
@@ -398,7 +542,10 @@ function App() {
                   <input
                     id="title"
                     value={title}
-                    onChange={(event) => setTitle(event.target.value)}
+                    onChange={(event) => {
+                      setTitle(event.target.value)
+                      setSelectedScenario('')
+                    }}
                     placeholder="Ex.: Instabilidade na transmissão ao vivo"
                     maxLength={150}
                     required
@@ -413,7 +560,10 @@ function App() {
                   <textarea
                     id="description"
                     value={description}
-                    onChange={(event) => setDescription(event.target.value)}
+                    onChange={(event) => {
+                      setDescription(event.target.value)
+                      setSelectedScenario('')
+                    }}
                     placeholder="Descreva os sintomas, quando começou, serviços afetados e evidências observadas..."
                     rows={6}
                     maxLength={3000}
@@ -432,7 +582,10 @@ function App() {
                     <input
                       id="service"
                       value={affectedService}
-                      onChange={(event) => setAffectedService(event.target.value)}
+                      onChange={(event) => {
+                        setAffectedService(event.target.value)
+                        setSelectedScenario('')
+                      }}
                       placeholder="Ex.: Streaming / CDN"
                       maxLength={150}
                     />
@@ -446,7 +599,10 @@ function App() {
                       type="number"
                       min="0"
                       value={usersAffected}
-                      onChange={(event) => setUsersAffected(event.target.value)}
+                      onChange={(event) => {
+                        setUsersAffected(event.target.value)
+                        setSelectedScenario('')
+                      }}
                       placeholder="Ex.: 300"
                     />
                   </div>
@@ -573,7 +729,15 @@ function App() {
                     <span className="result-label">
                       INFORMAÇÕES PENDENTES
                     </span>
-                    <p>{analysis.missingInformation}</p>
+                    {analysis.missingInformation?.length > 0 ? (
+                      <ul>
+                        {analysis.missingInformation.map((info, index) => (
+                          <li key={index}>{info}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>Nenhuma informação pendente identificada.</p>
+                    )}
                   </div>
 
                   <div className="result-footnote">

@@ -10,10 +10,17 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Map;
+import java.util.Locale;
 
 @RestControllerAdvice
 public class IncidentExceptionHandler {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(IncidentExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationError(
@@ -21,8 +28,8 @@ public class IncidentExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of(
-                    "error", "VALIDATION_ERROR",
-                    "message", "Os dados enviados são inválidos. Verifique os campos obrigatórios e seus limites."
+                        "error", "VALIDATION_ERROR",
+                        "message", "Os dados enviados são inválidos. Verifique os campos obrigatórios e seus limites."
                 ));
     }
 
@@ -32,8 +39,8 @@ public class IncidentExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
                 .body(Map.of(
-                    "error", "TIMEOUT",
-                    "message", "A análise excedeu o tempo limite. Tente novamente."
+                        "error", "TIMEOUT",
+                        "message", "A análise excedeu o tempo limite. Tente novamente."
                 ));
     }
 
@@ -41,10 +48,12 @@ public class IncidentExceptionHandler {
     public ResponseEntity<Map<String, String>> handleCommunicationError(
             GenAiIOException exception) {
 
+        logger.error("Falha de comunicação com o Gemini.", exception);
+
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of(
-                    "error", "AI_SERVICE_UNAVAILABLE",
-                    "message", "O serviço de análise está temporariamente indisponível."
+                        "error", "AI_SERVICE_UNAVAILABLE",
+                        "message", "O serviço de análise está temporariamente indisponível. Tente novamente mais tarde."
                 ));
     }
 
@@ -52,10 +61,54 @@ public class IncidentExceptionHandler {
     public ResponseEntity<Map<String, String>> handleApiError(
             ApiException exception) {
 
+        logger.error(
+                "Erro na API Gemini. Código HTTP: {}, status: {}, mensagem: {}",
+                exception.code(),
+                exception.status(),
+                exception.message()
+        );
+
+        if (Integer.valueOf(429).equals(exception.code())) {
+
+            String details = exception.message() == null
+                    ? ""
+                    : exception.message().toLowerCase(Locale.ROOT);
+
+            boolean dailyQuotaExceeded =
+                    details.contains("per day")
+                    || details.contains("requests per day")
+                    || details.contains("free_tier_requests")
+                    || details.contains("current quota");
+
+            if (dailyQuotaExceeded) {
+
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(Map.of(
+                                "error", "AI_QUOTA_EXCEEDED",
+                                "message", "O limite diário de análises por IA foi atingido. Tente novamente após a renovação da cota."
+                        ));
+            }
+
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of(
+                            "error", "AI_RATE_LIMITED",
+                            "message", "O limite de requisições da inteligência artificial foi atingido. Aguarde um pouco e tente novamente."
+                    ));
+        }
+
+        if (Integer.valueOf(503).equals(exception.code())) {
+
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of(
+                            "error", "AI_SERVICE_UNAVAILABLE",
+                            "message", "O Gemini está temporariamente sobrecarregado. Tente novamente em alguns instantes."
+                    ));
+        }
+
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body(Map.of(
-                    "error", "AI_API_ERROR",
-                    "message", "O serviço de inteligência artificial retornou um erro."
+                        "error", "AI_API_ERROR",
+                        "message", "O serviço de inteligência artificial retornou um erro."
                 ));
     }
 
@@ -65,8 +118,8 @@ public class IncidentExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body(Map.of(
-                    "error", "ANALYSIS_ERROR",
-                    "message", "Não foi possível concluir a análise do incidente."
+                        "error", "ANALYSIS_ERROR",
+                        "message", "Não foi possível concluir a análise do incidente."
                 ));
     }
 
@@ -74,10 +127,12 @@ public class IncidentExceptionHandler {
     public ResponseEntity<Map<String, String>> handleUnexpectedError(
             Exception exception) {
 
+        logger.error("Erro inesperado ao processar incidente.", exception);
+
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of(
-                    "error", "INTERNAL_ERROR",
-                    "message", "Ocorreu um erro inesperado ao processar o incidente."
+                        "error", "INTERNAL_ERROR",
+                        "message", "Ocorreu um erro inesperado ao processar o incidente."
                 ));
     }
 }

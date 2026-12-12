@@ -667,6 +667,13 @@
   letter-spacing: 1px;
 }
 
+.priority-critico,
+.priority-crítico {
+  color: #ff7777;
+  background: #681f1f;
+  border: 1px solid #a93636;
+}
+
 .priority-alto {
   color: #ff8d8d;
   background: #542525;
@@ -1172,6 +1179,116 @@
 
   .monitoring-footer {
     align-items: flex-start;
+    flex-direction: column;
+  }
+  /* CENÁRIOS SIMULADOS */
+
+.scenario-section {
+  margin-bottom: 28px;
+  padding: 18px;
+  background: #111;
+  border: 1px solid #303030;
+  border-radius: 9px;
+}
+
+.scenario-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.scenario-heading h3 {
+  color: #fff;
+  font-size: 16px;
+  margin: 7px 0;
+}
+
+.scenario-heading p {
+  color: #999;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.simulation-tag {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  color: #9ddc78;
+  background: #263d1c;
+  border: 1px solid #42652f;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.scenario-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 14px;
+  color: #fff;
+  text-align: left;
+  background: #191919;
+  border: 1px solid #333;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.scenario-card:hover {
+  border-color: #65b32e;
+  background: #1d241a;
+}
+
+.scenario-card.selected {
+  border-color: #65b32e;
+  background: #202a1b;
+  box-shadow: inset 0 0 0 1px #65b32e;
+}
+
+.scenario-label {
+  color: #8fc66a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.scenario-card strong {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.scenario-details {
+  color: #999;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.scenario-action {
+  margin-top: auto;
+  padding-top: 5px;
+  color: #9ddc78;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .scenario-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .scenario-heading {
     flex-direction: column;
   }
 }
