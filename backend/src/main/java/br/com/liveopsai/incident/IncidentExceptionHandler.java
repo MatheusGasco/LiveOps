@@ -68,17 +68,21 @@ public class IncidentExceptionHandler {
                 exception.message()
         );
 
-        if (Integer.valueOf(429).equals(exception.code())) {
+        int statusCode = exception.code();
 
-            String details = exception.message() == null
-                    ? ""
-                    : exception.message().toLowerCase(Locale.ROOT);
+        String details = exception.message() == null
+                ? ""
+                : exception.message().toLowerCase(Locale.ROOT);
+
+        if (statusCode == 429) {
 
             boolean dailyQuotaExceeded =
                     details.contains("per day")
                     || details.contains("requests per day")
                     || details.contains("free_tier_requests")
-                    || details.contains("current quota");
+                    || details.contains("current quota")
+                    || details.contains("daily quota")
+                    || details.contains("per_day");
 
             if (dailyQuotaExceeded) {
 
@@ -96,12 +100,21 @@ public class IncidentExceptionHandler {
                     ));
         }
 
-        if (Integer.valueOf(503).equals(exception.code())) {
+        if (statusCode == 503) {
 
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of(
                             "error", "AI_SERVICE_UNAVAILABLE",
                             "message", "O Gemini está temporariamente sobrecarregado. Tente novamente em alguns instantes."
+                    ));
+        }
+
+        if (statusCode == 504) {
+
+            return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+                    .body(Map.of(
+                            "error", "TIMEOUT",
+                            "message", "O Gemini demorou para responder. Tente novamente em alguns instantes."
                     ));
         }
 

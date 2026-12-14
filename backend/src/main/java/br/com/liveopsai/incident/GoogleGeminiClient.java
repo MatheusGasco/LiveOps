@@ -55,10 +55,10 @@ public class GoogleGeminiClient implements GeminiClient {
 
             } catch (ApiException exception) {
 
-                // Erros 429 não são repetidos.
-                // Erros 503 podem ser temporários.
+                int statusCode = exception.code();
+
                 boolean retryable =
-                        Integer.valueOf(503).equals(exception.code());
+                        statusCode == 503 || statusCode == 504;
 
                 if (!retryable || attempt == MAX_ATTEMPTS) {
                     throw exception;
@@ -68,7 +68,8 @@ public class GoogleGeminiClient implements GeminiClient {
 
             } catch (GenAiIOException exception) {
 
-                if (isTimeout(exception) || attempt == MAX_ATTEMPTS) {
+                // Falhas de comunicação podem ser temporárias.
+                if (attempt == MAX_ATTEMPTS) {
                     throw exception;
                 }
 
@@ -83,7 +84,12 @@ public class GoogleGeminiClient implements GeminiClient {
 
     private void waitBeforeRetry(int attempt) {
 
-        long delay = INITIAL_DELAY_MS * attempt;
+        long delay = INITIAL_DELAY_MS * (1L << (attempt - 1));
+
+        System.out.println(
+                "Gemini temporariamente indisponível. "
+                + "Nova tentativa em " + delay + " ms."
+        );
 
         try {
 
@@ -98,23 +104,5 @@ public class GoogleGeminiClient implements GeminiClient {
                     exception
             );
         }
-    }
-
-    private boolean isTimeout(Throwable exception) {
-
-        Throwable current = exception;
-
-        while (current != null) {
-
-            if (current instanceof java.net.SocketTimeoutException
-                    || current instanceof java.net.http.HttpTimeoutException
-                    || current instanceof java.util.concurrent.TimeoutException) {
-                return true;
-            }
-
-            current = current.getCause();
-        }
-
-        return false;
     }
 }

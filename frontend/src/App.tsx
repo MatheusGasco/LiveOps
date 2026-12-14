@@ -1,6 +1,11 @@
 
 import { useState, type FormEvent } from 'react'
 import './App.css'
+import { demoAnalyses } from './demoAnalyses'
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+
+type AnalysisMode = 'ai' | 'demo'
 
 type IncidentAnalysis = {
   category: string
@@ -92,6 +97,7 @@ function App() {
   const [affectedService, setAffectedService] = useState('')
   const [usersAffected, setUsersAffected] = useState('')
   const [selectedScenario, setSelectedScenario] = useState('')
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('ai')
 
   const [analysis, setAnalysis] = useState<IncidentAnalysis | null>(null)
   const [loading, setLoading] = useState(false)
@@ -119,48 +125,59 @@ function App() {
     setAnalysis(null)
 
     try {
-      const response = await fetch('http://localhost:8080/api/incidents/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          description,
-          affectedService,
-          usersAffected: usersAffected || null,
-        }),
-      })
+      if (analysisMode === 'demo') {
+        const simulatedAnalysis = demoAnalyses[selectedScenario]
 
-     if (!response.ok) {
-  const errorData = await response.json().catch(() => null)
+        if (!simulatedAnalysis) {
+          throw new Error(
+            'Selecione um dos cenários disponíveis para executar a demonstração.',
+          )
+        }
 
-  const errorMessages: Record<string, string> = {
-    AI_QUOTA_EXCEEDED:
-      'O limite diário de análises por IA foi atingido. Tente novamente após a renovação da cota.',
+        setAnalysis(simulatedAnalysis)
+        return
+      }
 
-    AI_RATE_LIMITED:
-      'O limite de requisições da inteligência artificial foi atingido. Aguarde um pouco e tente novamente.',
+      const response = await fetch(
+        `${API_BASE_URL}/api/incidents/analyze`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            description,
+            affectedService,
+            usersAffected: usersAffected || null,
+          }),
+        },
+      )
 
-    AI_SERVICE_UNAVAILABLE:
-      'O Gemini está temporariamente indisponível ou sobrecarregado. Tente novamente mais tarde.',
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null)
 
-    AI_API_ERROR:
-      'O serviço de inteligência artificial retornou um erro. Tente novamente mais tarde.',
+        const errorMessages: Record<string, string> = {
+          AI_QUOTA_EXCEEDED:
+            'O limite diário de análises por IA foi atingido. Tente novamente após a renovação da cota.',
+          AI_RATE_LIMITED:
+            'O limite de requisições da inteligência artificial foi atingido. Aguarde um pouco e tente novamente.',
+          AI_SERVICE_UNAVAILABLE:
+            'O Gemini está temporariamente indisponível ou sobrecarregado. Tente novamente mais tarde.',
+          AI_API_ERROR:
+            'O serviço de inteligência artificial retornou um erro. Tente novamente mais tarde.',
+          TIMEOUT:
+            'A análise excedeu o tempo limite. Tente novamente.',
+          ANALYSIS_ERROR:
+            'Não foi possível concluir a análise do incidente.',
+        }
 
-    TIMEOUT:
-      'A análise excedeu o tempo limite. Tente novamente.',
+        const errorCode = errorData?.error
 
-    ANALYSIS_ERROR:
-      'Não foi possível concluir a análise do incidente.',
-  }
-
-  const errorCode = errorData?.error
-
-  throw new Error(
-    errorMessages[errorCode] ||
-      errorData?.message ||
-      `Erro ao analisar incidente (${response.status}).`,
-  )
-}
+        throw new Error(
+          errorMessages[errorCode] ||
+            errorData?.message ||
+            `Erro ao analisar incidente (${response.status}).`,
+        )
+      }
 
       const result: IncidentAnalysis = await response.json()
       setAnalysis(result)
@@ -180,9 +197,12 @@ function App() {
     setMonitoringError('')
 
     try {
-      const response = await fetch('http://localhost:8080/api/monitoring/scan', {
-        method: 'POST',
-      })
+      const response = await fetch(
+        `${API_BASE_URL}/api/monitoring/scan`,
+        {
+          method: 'POST',
+        },
+      )
 
       if (!response.ok) {
         throw new Error(`Falha no monitoramento: HTTP ${response.status}`)
@@ -223,8 +243,10 @@ function App() {
 
   const averageResponse = monitorChecks.length
     ? Math.round(
-        monitorChecks.reduce((total, check) => total + check.responseTimeMs, 0) /
-          monitorChecks.length,
+        monitorChecks.reduce(
+          (total, check) => total + check.responseTimeMs,
+          0,
+        ) / monitorChecks.length,
       )
     : 0
 
@@ -267,7 +289,7 @@ function App() {
             <span className="status-dot" />
             <div>
               <strong>IA operacional</strong>
-              <span>Gemini conectado via API</span>
+              <span>Gemini + demonstração</span>
             </div>
           </div>
 
@@ -329,17 +351,23 @@ function App() {
 
             <article className="metric-card">
               <span className="metric-label">MOTOR DE IA</span>
-              <strong className="metric-value metric-online">Gemini</strong>
+              <strong className="metric-value metric-online">
+                {analysisMode === 'demo' ? 'Demo + IA' : 'Gemini'}
+              </strong>
               <span className="metric-note">
                 <span className="status-dot" />
-                Integração ativa
+                {analysisMode === 'demo'
+                  ? 'Resultados simulados disponíveis'
+                  : 'Integração com API'}
               </span>
             </article>
 
             <article className="metric-card">
               <span className="metric-label">SERVIÇOS ONLINE</span>
               <strong className="metric-value metric-online">
-                {monitorChecks.length ? `${onlineCount}/${monitorChecks.length}` : '--'}
+                {monitorChecks.length
+                  ? `${onlineCount}/${monitorChecks.length}`
+                  : '--'}
               </strong>
               <span className="metric-note">Monitoramento do FinanTrack</span>
             </article>
@@ -371,7 +399,9 @@ function App() {
                 onClick={handleMonitoring}
                 disabled={monitoring}
               >
-                {monitoring ? 'Verificando sistemas...' : 'Executar monitoramento'}
+                {monitoring
+                  ? 'Verificando sistemas...'
+                  : 'Executar monitoramento'}
                 {!monitoring && <span aria-hidden="true"> →</span>}
               </button>
             </div>
@@ -387,19 +417,25 @@ function App() {
                 <div className="monitoring-summary">
                   <div className="monitor-summary-card">
                     <span className="metric-label">ONLINE</span>
-                    <strong className="monitor-online-value">{onlineCount}</strong>
+                    <strong className="monitor-online-value">
+                      {onlineCount}
+                    </strong>
                     <span className="metric-note">Serviços disponíveis</span>
                   </div>
 
                   <div className="monitor-summary-card">
                     <span className="metric-label">OFFLINE</span>
-                    <strong className="monitor-offline-value">{offlineCount}</strong>
+                    <strong className="monitor-offline-value">
+                      {offlineCount}
+                    </strong>
                     <span className="metric-note">Serviços indisponíveis</span>
                   </div>
 
                   <div className="monitor-summary-card">
                     <span className="metric-label">LATÊNCIA MÉDIA</span>
-                    <strong className="metric-value">{averageResponse} ms</strong>
+                    <strong className="metric-value">
+                      {averageResponse} ms
+                    </strong>
                     <span className="metric-note">Tempo de resposta HTTP</span>
                   </div>
                 </div>
@@ -490,6 +526,62 @@ function App() {
                   </p>
                 </div>
                 <div className="panel-number">01</div>
+              </div>
+
+              <div className="scenario-section">
+                <div className="scenario-heading">
+                  <div>
+                    <div className="section-kicker">MODO DE ANÁLISE</div>
+                    <h3>Escolha como analisar</h3>
+                    <p>
+                      Utilize a integração real com Gemini ou os resultados
+                      previamente preparados para demonstração.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className={
+                      analysisMode === 'ai'
+                        ? 'button-primary'
+                        : 'button-secondary'
+                    }
+                    aria-pressed={analysisMode === 'ai'}
+                    onClick={() => {
+                      setAnalysisMode('ai')
+                      setAnalysis(null)
+                      setError('')
+                    }}
+                  >
+                    IA real (Gemini)
+                  </button>
+
+                  <button
+                    type="button"
+                    className={
+                      analysisMode === 'demo'
+                        ? 'button-primary'
+                        : 'button-secondary'
+                    }
+                    aria-pressed={analysisMode === 'demo'}
+                    onClick={() => {
+                      setAnalysisMode('demo')
+                      setAnalysis(null)
+                      setError('')
+                    }}
+                  >
+                    Modo Demonstração
+                  </button>
+                </div>
+
+                <p className="form-disclaimer">
+                  <span>✳</span>
+                  {analysisMode === 'ai'
+                    ? 'A análise será enviada ao backend e processada pela API do Gemini.'
+                    : 'Os resultados são simulados e previamente configurados. Nenhuma chamada à API será realizada.'}
+                </p>
               </div>
 
               <div className="scenario-section">
@@ -628,14 +720,20 @@ function App() {
                     type="submit"
                     disabled={loading}
                   >
-                    {loading ? 'Analisando incidente...' : 'Analisar com IA'}
+                    {loading
+                      ? 'Analisando incidente...'
+                      : analysisMode === 'demo'
+                        ? 'Executar demonstração'
+                        : 'Analisar com IA'}
                     {!loading && <span aria-hidden="true"> →</span>}
                   </button>
                 </div>
 
                 <p className="form-disclaimer">
-                  <span>✳</span> A análise é gerada por IA e deve ser validada
-                  pela equipe responsável.
+                  <span>✳</span>
+                  {analysisMode === 'demo'
+                    ? 'Resultado simulado para fins de demonstração. Os dados não representam incidentes reais.'
+                    : 'A análise é gerada pelo Gemini e deve ser validada pela equipe responsável.'}
                 </p>
               </form>
             </article>
@@ -668,7 +766,9 @@ function App() {
 
                   <div className="empty-caption">
                     <span className="status-dot" />
-                    GEMINI AI ENGINE
+                    {analysisMode === 'demo'
+                      ? 'DEMO ANALYSIS ENGINE'
+                      : 'GEMINI AI ENGINE'}
                   </div>
                 </div>
               )}
@@ -742,7 +842,9 @@ function App() {
 
                   <div className="result-footnote">
                     <span className="status-dot" />
-                    ANÁLISE CONCLUÍDA PELO GEMINI
+                    {analysisMode === 'demo'
+                      ? 'DEMONSTRAÇÃO — RESULTADO SIMULADO'
+                      : 'ANÁLISE CONCLUÍDA PELO GEMINI'}
                   </div>
                 </div>
               )}
@@ -754,7 +856,7 @@ function App() {
               LIVEOPS AI <span className="green-dot">.</span>
             </span>
             <span>Inteligência para operações ao vivo</span>
-            <span>POWERED BY GEMINI</span>
+            <span>GEMINI AI + DEMO SIMULADA</span>
           </footer>
         </div>
       </main>
